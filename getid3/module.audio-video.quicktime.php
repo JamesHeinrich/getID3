@@ -687,11 +687,17 @@ $this->error('HEIF files not currently supported');
 					// http://developer.apple.com/quicktime/icefloe/dispatch012.html
 					$atom_structure['unCompressedSize'] = getid3_lib::BigEndian2Int(substr($atom_data, 0, 4));
 
+					$decompression_limit = getid3_lib::DecompressionLimit($this->getid3->memory_limit);
+					if ($atom_structure['unCompressedSize'] > $decompression_limit) {
+						$this->warning('Compressed MOV atom at offset '.$atom_structure['offset'].' claims uncompressed size of '.$atom_structure['unCompressedSize'].' bytes, which exceeds the decompression limit of '.$decompression_limit.' bytes');
+						break;
+					}
+
 					$CompressedFileData = substr($atom_data, 4);
-					if ($UncompressedHeader = @gzuncompress($CompressedFileData)) {
-						$atom_structure['subatoms'] = $this->QuicktimeParseContainerAtom($UncompressedHeader, 0, $atomHierarchy, $ParseAllPossibleAtoms);
-					} else {
+					if (($UncompressedHeader = @gzuncompress($CompressedFileData, $decompression_limit)) === false) {
 						$this->warning('Error decompressing compressed MOV atom at offset '.$atom_structure['offset']);
+					} else {
+						$atom_structure['subatoms'] = $this->QuicktimeParseContainerAtom($UncompressedHeader, 0, $atomHierarchy, $ParseAllPossibleAtoms);
 					}
 					break;
 

@@ -222,7 +222,13 @@ class getid3_png extends getid3_handler
 					$thisfile_png_chunk_type_text['compression_method_text'] = $this->PNGcompressionMethodLookup($thisfile_png_chunk_type_text['compression_method']);
 					switch ($thisfile_png_chunk_type_text['compression_method']) {
 						case 0:
-							$thisfile_png_chunk_type_text['text']            = gzuncompress($thisfile_png_chunk_type_text['compressed_text']);
+							$decompression_limit = getid3_lib::DecompressionLimit($this->getid3->memory_limit);
+							if (($decompressedtext = @gzuncompress($thisfile_png_chunk_type_text['compressed_text'], $decompression_limit)) === false) {
+								$this->warning('gzuncompress() failed on compressed contents of PNG zTXt chunk with keyword "'.$thisfile_png_chunk_type_text['keyword'].'"');
+							} else {
+								$thisfile_png_chunk_type_text['text'] = $decompressedtext;
+								unset($decompressedtext);
+							}
 							break;
 
 						default:
@@ -251,7 +257,13 @@ class getid3_png extends getid3_handler
 
 						switch ($thisfile_png_chunk_type_text['compression_method']) {
 							case 0:
-								$thisfile_png_chunk_type_text['text']        = gzuncompress($text);
+								$decompression_limit = getid3_lib::DecompressionLimit($this->getid3->memory_limit);
+								if (($decompressedtext = @gzuncompress($text, $decompression_limit)) === false) {
+									$this->warning('gzuncompress() failed on compressed contents of PNG iTXt chunk with keyword "'.$thisfile_png_chunk_type_text['keyword'].'"');
+								} else {
+									$thisfile_png_chunk_type_text['text'] = $decompressedtext;
+									unset($decompressedtext);
+								}
 								break;
 
 							default:

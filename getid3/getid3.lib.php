@@ -135,6 +135,19 @@ class getid3_lib
 	}
 
 	/**
+	 * Maximum output length for gzuncompress()/gzinflate() to avoid decompression bombs.
+	 * Uses 1/4 of PHP memory_limit when known, otherwise a 32 MiB hard cap
+	 * (same policy as the ID3v2 GHSA-c2xw-vp6w-gpph fix).
+	 *
+	 * @param int|float $memory_limit PHP memory_limit in bytes, or <= 0 if unlimited/unknown
+	 *
+	 * @return int
+	 */
+	public static function DecompressionLimit($memory_limit) {
+		return ($memory_limit > 0) ? (int) round($memory_limit / 4) : 32*1024*1024;
+	}
+
+	/**
 	 * @param string $fraction
 	 *
 	 * @return float
