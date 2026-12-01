@@ -64,12 +64,16 @@ class getid3_swf extends getid3_handler
 		if ($info['swf']['header']['compressed']) {
 			$SWFHead     = substr($SWFfileData, 0, 8);
 			$SWFfileData = substr($SWFfileData, 8);
-			if ($decompressed = @gzuncompress($SWFfileData)) {
-				$SWFfileData = $SWFHead.$decompressed;
-			} else {
+			$decompression_limit = getid3_lib::DecompressionLimit($this->getid3->memory_limit);
+			if (($info['swf']['header']['length'] > 8) && (($info['swf']['header']['length'] - 8) > $decompression_limit)) {
+				$this->error('Compressed SWF data claims uncompressed size of '.($info['swf']['header']['length'] - 8).' bytes, which exceeds the decompression limit of '.$decompression_limit.' bytes');
+				return false;
+			}
+			if (($decompressed = @gzuncompress($SWFfileData, $decompression_limit)) === false) {
 				$this->error('Error decompressing compressed SWF data ('.strlen($SWFfileData).' bytes compressed, should be '.($info['swf']['header']['length'] - 8).' bytes uncompressed)');
 				return false;
 			}
+			$SWFfileData = $SWFHead.$decompressed;
 		}
 
 		$FrameSizeBitsPerValue = (ord(substr($SWFfileData, 8, 1)) & 0xF8) >> 3;

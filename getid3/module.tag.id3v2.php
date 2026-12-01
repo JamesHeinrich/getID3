@@ -629,7 +629,7 @@ class getid3_id3v2 extends getid3_handler
 				} else {
 					// https://github.com/JamesHeinrich/getID3/security/advisories/GHSA-c2xw-vp6w-gpph
 					// Set a limit of 1/4 of PHP memory limit (if known), or default hard cap of 32MB if unknown.
-					$decompression_limit = ($this->getid3->memory_limit > 0) ? (int) round($this->getid3->memory_limit / 4) : 32*1024*1024;
+					$decompression_limit = getid3_lib::DecompressionLimit($this->getid3->memory_limit);
 					if ($decompresseddata = @gzuncompress(substr($parsedFrame['data'], 4), $decompression_limit)) {
 						$parsedFrame['data'] = $decompresseddata;
 						unset($decompresseddata);
