@@ -191,7 +191,13 @@ class getid3_midi extends getid3_handler
 					} elseif (($MIDIevents[$tracknumber][$eventid]['eventid'] == 0x0F) && ($MIDIevents[$tracknumber][$eventid]['channel'] == 0x0F)) {
 
 						$METAeventCommand = ord(substr($trackdata, $eventsoffset++, 1));
-						$METAeventLength  = ord(substr($trackdata, $eventsoffset++, 1));
+						// Decode length "expressed as a variable length value" according to
+						// https://ccrma.stanford.edu/~craig/14q/midifile/MidiFileFormat.html
+						$METAeventLength = 0;
+						do {
+							$vLengthByte = ord(substr($trackdata, $eventsoffset++, 1));
+							$METAeventLength = ( $METAeventLength << 7 ) + ( $vLengthByte & 0x7F );
+						} while ( $vLengthByte & 0x80 );
 						$METAeventData    = substr($trackdata, $eventsoffset, $METAeventLength);
 						$eventsoffset += $METAeventLength;
 						switch ($METAeventCommand) {
