@@ -18,7 +18,22 @@
 Version History
 ===============
 
-1.9.28: [2026-09-22] James Heinrich :: 1.9.28-202610301738
+1.9.29: [2026-12-05] James Heinrich :: 1.9.29-202612051655
+	» removed support for PHP older than 7.1
+	* GHSA-f9hw-4r89-94r6 Matroska attachment filename sanitize
+	* GHSA-mqwq-425j-c28x ReDoS in ID3v2 CHAP/APIC
+	* GHSA-hvx6-hv4g-2fwr tags_html for ASF/WMA/WMV not HTML-encoded
+	* GHSA-f3rf-5wmq-2q9p memory exhaustion in the ASF/FLV
+	* GHSA-x8vm-gp4w-v29r memory exhaustion in Quicktime
+	* #526: MIDI variable-length fields
+	* #525: cap gzuncompress() output in PNG/SWF/QuickTime
+	* #524: ALAC detected as video not audio
+	* #523: default image_mime for Quicktime.covr
+	* #520: ID3v2 falsey comments not copied
+	* #517: Quicktime: read version 1 (64-bit) mvhd/mdhd/tkhd atoms
+	* PHP8.6 compatibility: remove list()
+
+1.9.28: [2026-10-30] James Heinrich :: 1.9.28-202610301738
 	* GHSA-4pp3-6hmx-mfmg memory exhaustion in Quicktime
 	* #515 DTS typo
 	* #514 keep composer.json in dist archives
