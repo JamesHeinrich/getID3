@@ -696,7 +696,20 @@ class getid3_writetags
 						}
 
 						// These values are not needed for all frame types, but if they're not used no matter
-						$tag_data_id3v2[$ID3v2_framename][$key]['description'] = '';
+						// A string key is the frame description (e.g. COMM "iTunNORM"), as returned when reading.
+						// It is written in the same encoding as the data.
+						$description = (is_string($key) ? $key : '');
+						if (!isset($ID3v2_text_encoding_lookup[$id3v2_majorversion][$this->tag_encoding])) {
+							switch ($tag_data_id3v2[$ID3v2_framename][$key]['encodingid']) {
+								case 1:
+									$description = "\xFF\xFE".getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-16LE', $description);
+									break;
+								case 3:
+									$description = getid3_lib::iconv_fallback($this->tag_encoding, 'UTF-8', $description);
+									break;
+							}
+						}
+						$tag_data_id3v2[$ID3v2_framename][$key]['description'] = $description;
 						$tag_data_id3v2[$ID3v2_framename][$key]['language']    = $this->id3v2_tag_language;
 					}
 					break;
