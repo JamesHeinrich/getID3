@@ -2388,7 +2388,6 @@ $this->error('fragmented mp4 files not currently supported');
 		while ($subatomoffset < strlen($atom_data)) {
 			$subatomsize = getid3_lib::BigEndian2Int(substr($atom_data, $subatomoffset + 0, 4));
 			$subatomname =                           substr($atom_data, $subatomoffset + 4, 4);
-			$subatomdata =                           substr($atom_data, $subatomoffset + 8, $subatomsize - 8);
 			if ($subatomsize == 0) {
 				// Furthermore, for historical reasons the list of atoms is optionally
 				// terminated by a 32-bit integer set to 0. If you are writing a program
@@ -2399,6 +2398,11 @@ $this->error('fragmented mp4 files not currently supported');
 				}
 				break;
 			}
+			if ($subatomsize < 8) {
+				$this->warning('Invalid QuickTime subatom size "'.$subatomsize.'" in atom "'.preg_replace('#[^a-zA-Z0-9 _\\-]#', '?', $subatomname).'" at offset: '.($baseoffset + $subatomoffset));
+				break;
+			}
+			$subatomdata = substr($atom_data, $subatomoffset + 8, $subatomsize - 8);
 			if (strlen($subatomdata) < ($subatomsize - 8)) {
 			    // we don't have enough data to decode the subatom.
 			    // this may be because we are refusing to parse large subatoms, or it may be because this atom had its size set too large
