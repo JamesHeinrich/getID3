@@ -2404,8 +2404,6 @@ $this->error('fragmented mp4 files not currently supported');
 			}
 			$subatomdata = substr($atom_data, $subatomoffset + 8, $subatomsize - 8);
 			if (strlen($subatomdata) < ($subatomsize - 8)) {
-			
-			
 			    // we don't have enough data to decode the subatom.
 			    // this may be because we are refusing to parse large subatoms, or it may be because this atom had its size set too large
 			    // so we passed in the start of a following atom incorrectly?
