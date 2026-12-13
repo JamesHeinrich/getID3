@@ -118,7 +118,7 @@ class getid3_jpg extends getid3_handler
 				$computed_time = array(0=>0, 1=>0, 2=>0, 3=>0, 4=>0, 5=>0); //0=hour,1=minute,2=second,3=month,4=day,5=year
 
 				$explodedGPSDateStamp = explode(':', $info['jpg']['exif']['GPS']['GPSDateStamp']);
-				$computed_time[5] = (int) ($explodedGPSDateStamp[0] ?? 0); // year
+				$computed_time[5] = (int)  $explodedGPSDateStamp[0];       // year
 				$computed_time[3] = (int) ($explodedGPSDateStamp[1] ?? 0); // month
 				$computed_time[4] = (int) ($explodedGPSDateStamp[2] ?? 0); // day
 
