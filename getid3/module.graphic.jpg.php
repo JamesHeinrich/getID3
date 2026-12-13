@@ -115,19 +115,24 @@ class getid3_jpg extends getid3_handler
 			}
 
 			if (isset($info['jpg']['exif']['GPS']['GPSDateStamp'])) {
-				$computed_time = array(0=>0, 1=>0, 2=>0, 3=>0, 4=>0, 5=>0);
+				$computed_time = array(0=>0, 1=>0, 2=>0, 3=>0, 4=>0, 5=>0); //0=hour,1=minute,2=second,3=month,4=day,5=year
 
 				$explodedGPSDateStamp = explode(':', $info['jpg']['exif']['GPS']['GPSDateStamp']);
-				$computed_time[5] = $explodedGPSDateStamp[0];
-				$computed_time[3] = (isset($explodedGPSDateStamp[1]) ? $explodedGPSDateStamp[1] : '');
-				$computed_time[4] = (isset($explodedGPSDateStamp[2]) ? $explodedGPSDateStamp[2] : '');
+				$computed_time[5] = (int) ($explodedGPSDateStamp[0] ?? 0); // year
+				$computed_time[3] = (int) ($explodedGPSDateStamp[1] ?? 0); // month
+				$computed_time[4] = (int) ($explodedGPSDateStamp[2] ?? 0); // day
 
 				if (isset($info['jpg']['exif']['GPS']['GPSTimeStamp']) && is_array($info['jpg']['exif']['GPS']['GPSTimeStamp'])) {
 					foreach ($info['jpg']['exif']['GPS']['GPSTimeStamp'] as $key => $value) {
 						$computed_time[$key] = getid3_lib::DecimalizeFraction($value);
 					}
 				}
-				$info['jpg']['exif']['GPS']['computed']['timestamp'] = gmmktime($computed_time[0], $computed_time[1], $computed_time[2], $computed_time[3], $computed_time[4], $computed_time[5]);
+				if (array_sum($computed_time) > 0) { // at least one of year/month/day/hour/minute/second is nonzero
+					$info['jpg']['exif']['GPS']['computed']['timestamp'] = gmmktime($computed_time[0], $computed_time[1], $computed_time[2], $computed_time[3], $computed_time[4], $computed_time[5]);
+				}
+				if (!$computed_time[3] || !$computed_time[4] || !$computed_time[5]) {
+					$this->warning('jpg.exif.GPS.computed.timestamp may be incorrect, one or more date elements are missing');
+				}
 			}
 
 			if (isset($info['jpg']['exif']['GPS']['GPSLatitude']) && is_array($info['jpg']['exif']['GPS']['GPSLatitude'])) {
