@@ -712,6 +712,21 @@ class getid3_writetags
 						$tag_data_id3v2[$ID3v2_framename][$key]['description'] = $description;
 						$tag_data_id3v2[$ID3v2_framename][$key]['language']    = $this->id3v2_tag_language;
 					}
+					if (($ID3v2_framename == 'TCON') && isset($tag_data_id3v2['TCON']) && (count($tag_data_id3v2['TCON']) > 1)) {
+						// only one TCON frame is allowed in a tag, so write multiple genres as null-separated strings in a single frame
+						$genre_frame = reset($tag_data_id3v2['TCON']);
+						$genre_frame['encodingid'] = max(array_column($tag_data_id3v2['TCON'], 'encodingid'));
+						$genre_strings = array();
+						foreach ($tag_data_id3v2['TCON'] as $genre_data) {
+							if ($genre_data['encodingid'] != $genre_frame['encodingid']) {
+								// a frame has only one encoding, but plain ASCII values were left as ISO-8859-1 above while others were converted to UTF-16
+								$genre_data['data'] = "\xFF\xFE".getid3_lib::iconv_fallback('ISO-8859-1', 'UTF-16LE', $genre_data['data']);
+							}
+							$genre_strings[] = $genre_data['data'];
+						}
+						$genre_frame['data'] = implode(getid3_id3v2::TextEncodingTerminatorLookup($genre_frame['encodingid']), $genre_strings);
+						$tag_data_id3v2['TCON'] = array($genre_frame);
+					}
 					break;
 			}
 		}
