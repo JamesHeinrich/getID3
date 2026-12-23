@@ -32,6 +32,13 @@ class getid3_quicktime extends getid3_handler
 	public $ReturnAtomData        = false;
 
 	/** audio-video.quicktime
+	 * maximum nesting depth of container atoms; deeper atoms are not parsed
+	 *
+	 * @var int
+	 */
+	public $max_depth             = 32;
+
+	/** audio-video.quicktime
 	 * return all parsed data from all atoms if true, otherwise just returned parsed metadata
 	 *
 	 * @var bool
@@ -2383,6 +2390,10 @@ $this->error('fragmented mp4 files not currently supported');
 		$subatomoffset  = 0;
 		$subatomcounter = 0;
 		if ((strlen($atom_data) == 4) && (getid3_lib::BigEndian2Int($atom_data) == 0x00000000)) {
+			return false;
+		}
+		if (count($atomHierarchy) >= $this->max_depth) {
+			$this->warning('QuickTime atoms nested deeper than '.$this->max_depth.' levels at offset '.$baseoffset.', not parsing further');
 			return false;
 		}
 		while ($subatomoffset < strlen($atom_data)) {

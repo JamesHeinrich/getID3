@@ -35,6 +35,18 @@ class getid3_riff extends getid3_handler
 	protected $container = 'riff'; // default
 
 	/**
+	 * maximum nesting depth of LIST chunks; deeper chunks are skipped
+	 *
+	 * @var int
+	 */
+	public $max_list_depth = 32;
+
+	/**
+	 * @var int
+	 */
+	private $list_depth = 0;
+
+	/**
 	 * @return bool
 	 *
 	 * @throws getid3_exception
@@ -1699,7 +1711,20 @@ class getid3_riff extends getid3_handler
 							}
 							$LISTchunkParent    = $listname;
 							$LISTchunkMaxOffset = $this->ftell() - 4 + $chunksize;
-							if ($parsedChunk = $this->ParseRIFF($this->ftell(), $LISTchunkMaxOffset)) {
+							if ($this->list_depth >= $this->max_list_depth) {
+								$this->warning('RIFF LIST chunks nested deeper than '.$this->max_list_depth.' levels at offset '.$this->ftell().', not parsing further');
+								$this->fseek($LISTchunkMaxOffset);
+								break;
+							}
+							$this->list_depth++;
+							try {
+								$parsedChunk = $this->ParseRIFF($this->ftell(), $LISTchunkMaxOffset);
+							} catch (Exception $e) {
+								$this->list_depth--;
+								throw $e;
+							}
+							$this->list_depth--;
+							if ($parsedChunk) {
 								$RIFFchunk[$listname] = array_merge_recursive($RIFFchunk[$listname], $parsedChunk);
 							}
 
