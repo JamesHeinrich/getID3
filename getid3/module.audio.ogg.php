@@ -347,8 +347,10 @@ $this->warning('Ogg Theora (v3) not fully supported in this version of getID3 ['
 
 		} else {
 
-			$this->fseek(max($info['avdataend'] - $this->getid3->fread_buffer_size(), 0));
-			$LastChunkOfOgg = strrev($this->fread($this->getid3->fread_buffer_size()));
+			// an Ogg page can be up to 65307 bytes long
+			$LastChunkSize = max($this->getid3->fread_buffer_size(), 65307);
+			$this->fseek(max($info['avdataend'] - $LastChunkSize, 0));
+			$LastChunkOfOgg = strrev($this->fread($LastChunkSize));
 			if ($LastOggSpostion = strpos($LastChunkOfOgg, 'SggO')) {
 				if (substr($LastChunkOfOgg, 13, 8) === "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF") {
 					// https://github.com/JamesHeinrich/getID3/issues/450
@@ -357,7 +359,6 @@ $this->warning('Ogg Theora (v3) not fully supported in this version of getID3 ['
 					$LastOggSpostion = strpos($LastChunkOfOgg, 'SggO', $LastOggSpostion + 1);
 				}
 				$this->fseek($info['avdataend'] - ($LastOggSpostion + strlen('SggO')));
-				$info['avdataend'] = $this->ftell();
 				$info['ogg']['pageheader']['eos'] = $this->ParseOggPageHeader();
 				$info['ogg']['samples']   = $info['ogg']['pageheader']['eos']['pcm_abs_position'];
 				if ($info['ogg']['samples'] == 0) {
