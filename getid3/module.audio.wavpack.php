@@ -154,6 +154,8 @@ class getid3_wavpack extends getid3_handler
 				$info['wavpack']['blockheader']['flags']['multichannel_initial'] = (bool) ($info['wavpack']['blockheader']['flags_raw'] & 0x00000800);
 				$info['wavpack']['blockheader']['flags']['multichannel_final']   = (bool) ($info['wavpack']['blockheader']['flags_raw'] & 0x00001000);
 
+				$info['wavpack']['blockheader']['sample_rate']   = $this->WavPackSampleRateLookup(($info['wavpack']['blockheader']['flags_raw'] >> 23) & 0x0F);
+
 				$info['audio']['lossless'] = !$info['wavpack']['blockheader']['flags']['hybrid'];
 			}
 
@@ -196,6 +198,8 @@ class getid3_wavpack extends getid3_handler
 						case 0x24: // ID_CUESHEET
 						case 0x25: // ID_CONFIG_BLOCK
 						case 0x26: // ID_MD5_CHECKSUM
+						case 0x0D: // ID_CHANNEL_INFO
+						case 0x27: // ID_SAMPLE_RATE
 							$metablock['data'] = $this->fread($metablock['size']);
 
 							if ($metablock['padded_data']) {
@@ -218,7 +222,11 @@ class getid3_wavpack extends getid3_handler
 						case 0x0A: // ID_WV_BITSTREAM
 						case 0x0B: // ID_WVC_BITSTREAM
 						case 0x0C: // ID_WVX_BITSTREAM
-						case 0x0D: // ID_CHANNEL_INFO
+						case 0x0E: // ID_DSD_BLOCK
+							if (($metablock['function_id'] == 0x0E) && !isset($info['wavpack']['dsd_rate_shift'])) {
+								// first byte: the DSD rate is the sample rate times 8 bits times 2 to the power of this number
+								$info['wavpack']['dsd_rate_shift'] = getid3_lib::LittleEndian2Int($this->fread(1)) & 0x1F;
+							}
 							$this->fseek($metablock['offset'] + ($metablock['large_block'] ? 4 : 2) + $metablock['size']);
 							break;
 
@@ -347,6 +355,27 @@ class getid3_wavpack extends getid3_handler
 							break;
 
 
+						case 0x0D: // ID_CHANNEL_INFO
+							// number of channels followed by the speaker mask, only in files with more than 2 channels
+							if (!isset($info['wavpack']['channels'])) {
+								if (strlen($metablock['data']) < 6) {
+									$info['wavpack']['channels'] = getid3_lib::LittleEndian2Int(substr($metablock['data'], 0, 1));
+								} else {
+									// number of channels minus one in 12 bits, with the number of streams between its parts
+									$info['wavpack']['channels'] = (ord($metablock['data'][0]) | ((ord($metablock['data'][2]) & 0x0F) << 8)) + 1;
+								}
+							}
+							unset($metablock);
+							break;
+
+
+						case 0x27: // ID_SAMPLE_RATE
+							// sample rate that is not in the list of the block header
+							$info['wavpack']['blockheader']['sample_rate'] = getid3_lib::LittleEndian2Int(substr($metablock['data'], 0, 4));
+							unset($metablock);
+							break;
+
+
 						case 0x00: // ID_DUMMY
 						case 0x01: // ID_ENCODER_INFO
 						case 0x02: // ID_DECORR_TERMS
@@ -360,7 +389,7 @@ class getid3_wavpack extends getid3_handler
 						case 0x0A: // ID_WV_BITSTREAM
 						case 0x0B: // ID_WVC_BITSTREAM
 						case 0x0C: // ID_WVX_BITSTREAM
-						case 0x0D: // ID_CHANNEL_INFO
+						case 0x0E: // ID_DSD_BLOCK
 							unset($metablock);
 							break;
 					}
@@ -376,18 +405,45 @@ class getid3_wavpack extends getid3_handler
 
 		$info['audio']['encoder']         = 'WavPack v'.$info['wavpack']['blockheader']['major_version'].'.'.str_pad($info['wavpack']['blockheader']['minor_version'], 2, '0', STR_PAD_LEFT);
 		$info['audio']['bits_per_sample'] = $info['wavpack']['blockheader']['flags']['bytes_per_sample'] * 8;
-		$info['audio']['channels']        = ($info['wavpack']['blockheader']['flags']['mono'] ? 1 : 2);
+		$info['audio']['channels']        = !empty($info['wavpack']['channels']) ? $info['wavpack']['channels'] : ($info['wavpack']['blockheader']['flags']['mono'] ? 1 : 2);
+
+		$is_correction_file = !empty($found_blocks['WVC Bitstream']) && empty($found_blocks['WV Bitstream']);
+		if (!$is_correction_file && empty($info['audio']['sample_rate']) && !empty($info['wavpack']['blockheader']['sample_rate'])) {
+			// not every file has a RIFF header
+			$info['audio']['sample_rate'] = $info['wavpack']['blockheader']['sample_rate'];
+			$samples_per_unit = 1;
+			if (isset($info['wavpack']['dsd_rate_shift'])) {
+				// DSD audio is counted in groups of 8 samples of 1 bit
+				$info['audio']['sample_rate'] *= 8 * pow(2, $info['wavpack']['dsd_rate_shift']);
+				$info['audio']['bits_per_sample'] = 1;
+				$samples_per_unit = 8;
+			}
+			$total_samples = $info['wavpack']['blockheader']['total_samples'];
+			if (($total_samples > 0) && ($total_samples != 0xFFFFFFFF)) { // 0xFFFFFFFF: unknown length
+				$info['playtime_seconds'] = $total_samples * $samples_per_unit / $info['audio']['sample_rate'];
+			}
+		}
 
 		if (!empty($info['playtime_seconds'])) {
 
 			$info['audio']['bitrate']     = (($info['avdataend'] - $info['avdataoffset']) * 8) / $info['playtime_seconds'];
 
-		} else {
+		} elseif (empty($info['audio']['sample_rate'])) {
 
 			$info['audio']['dataformat']  = 'wvc';
 
 		}
 		return true;
+	}
+
+	/**
+	 * @param int $index
+	 *
+	 * @return int|false false if the sample rate is in a metablock instead
+	 */
+	public function WavPackSampleRateLookup($index) {
+		static $WavPackSampleRateLookup = array(6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000, 192000);
+		return (isset($WavPackSampleRateLookup[$index]) ? $WavPackSampleRateLookup[$index] : false);
 	}
 
 	/**
@@ -411,12 +467,14 @@ class getid3_wavpack extends getid3_handler
 			0x0B => 'WVC Bitstream',
 			0x0C => 'WVX Bitstream',
 			0x0D => 'Channel Info',
+			0x0E => 'DSD Block',
 			0x21 => 'RIFF header',
 			0x22 => 'RIFF trailer',
 			0x23 => 'Replay Gain',
 			0x24 => 'Cuesheet',
 			0x25 => 'Config Block',
 			0x26 => 'MD5 Checksum',
+			0x27 => 'Sample Rate',
 		);
 		return (isset($WavPackMetablockNameLookup[$id]) ? $WavPackMetablockNameLookup[$id] : '');
 	}
