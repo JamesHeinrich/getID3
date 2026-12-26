@@ -749,6 +749,7 @@ class getid3_riff extends getid3_handler
 						unset($ahsisd);
 					}
 				}
+				$onlyAudioStreams = false;
 				if (isset($thisfile_riff['AVI ']['hdrl']['avih'][$streamindex]['data'])) {
 					$avihData = $thisfile_riff['AVI ']['hdrl']['avih'][$streamindex]['data'];
 
@@ -757,7 +758,11 @@ class getid3_riff extends getid3_handler
 					$thisfile_riff_raw_avih = &$thisfile_riff_raw['avih'];
 
 					$thisfile_riff_raw_avih['dwMicroSecPerFrame']    = $this->EitherEndian2Int(substr($avihData,  0, 4)); // frame display rate (or 0L)
-					if ($thisfile_riff_raw_avih['dwMicroSecPerFrame'] == 0) {
+					$streamTypes = array();
+					foreach (($thisfile_riff['AVI ']['hdrl']['strl']['strh'] ?? array()) as $strh) {
+						$streamTypes[] = substr($strh['data'] ?? '', 0, 4);
+					}
+					if (($thisfile_riff_raw_avih['dwMicroSecPerFrame'] == 0) && (array_unique($streamTypes) !== array('auds'))) {
 						$this->error('Corrupt RIFF file: avih.dwMicroSecPerFrame == zero');
 						return false;
 					}
@@ -795,26 +800,31 @@ class getid3_riff extends getid3_handler
 						$thisfile_riff_raw_avih['flags'][$flag] = (bool) ($thisfile_riff_raw_avih['dwFlags'] & $value);
 					}
 
-					// shortcut
-					$thisfile_riff_video[$streamindex] = array();
-					/** @var array $thisfile_riff_video_current */
-					$thisfile_riff_video_current = &$thisfile_riff_video[$streamindex];
+					if ($thisfile_riff_raw_avih['dwMicroSecPerFrame'] == 0) {
+						$onlyAudioStreams = true;
+						$thisfile_video = array();
+					} else {
+						// shortcut
+						$thisfile_riff_video[$streamindex] = array();
+						/** @var array $thisfile_riff_video_current */
+						$thisfile_riff_video_current = &$thisfile_riff_video[$streamindex];
 
-					if ($thisfile_riff_raw_avih['dwWidth'] > 0) { // @phpstan-ignore-line
-						$thisfile_riff_video_current['frame_width'] = $thisfile_riff_raw_avih['dwWidth'];
-						$thisfile_video['resolution_x']             = $thisfile_riff_video_current['frame_width'];
-					}
-					if ($thisfile_riff_raw_avih['dwHeight'] > 0) { // @phpstan-ignore-line
-						$thisfile_riff_video_current['frame_height'] = $thisfile_riff_raw_avih['dwHeight'];
-						$thisfile_video['resolution_y']              = $thisfile_riff_video_current['frame_height'];
-					}
-					if ($thisfile_riff_raw_avih['dwTotalFrames'] > 0) { // @phpstan-ignore-line
-						$thisfile_riff_video_current['total_frames'] = $thisfile_riff_raw_avih['dwTotalFrames'];
-						$thisfile_video['total_frames']              = $thisfile_riff_video_current['total_frames'];
-					}
+						if ($thisfile_riff_raw_avih['dwWidth'] > 0) { // @phpstan-ignore-line
+							$thisfile_riff_video_current['frame_width'] = $thisfile_riff_raw_avih['dwWidth'];
+							$thisfile_video['resolution_x']             = $thisfile_riff_video_current['frame_width'];
+						}
+						if ($thisfile_riff_raw_avih['dwHeight'] > 0) { // @phpstan-ignore-line
+							$thisfile_riff_video_current['frame_height'] = $thisfile_riff_raw_avih['dwHeight'];
+							$thisfile_video['resolution_y']              = $thisfile_riff_video_current['frame_height'];
+						}
+						if ($thisfile_riff_raw_avih['dwTotalFrames'] > 0) { // @phpstan-ignore-line
+							$thisfile_riff_video_current['total_frames'] = $thisfile_riff_raw_avih['dwTotalFrames'];
+							$thisfile_video['total_frames']              = $thisfile_riff_video_current['total_frames'];
+						}
 
-					$thisfile_riff_video_current['frame_rate'] = round(1000000 / $thisfile_riff_raw_avih['dwMicroSecPerFrame'], 3);
-					$thisfile_video['frame_rate'] = $thisfile_riff_video_current['frame_rate'];
+						$thisfile_riff_video_current['frame_rate'] = round(1000000 / $thisfile_riff_raw_avih['dwMicroSecPerFrame'], 3);
+						$thisfile_video['frame_rate'] = $thisfile_riff_video_current['frame_rate'];
+					}
 				}
 				if (isset($thisfile_riff['AVI ']['hdrl']['strl']['strh'][0]['data'])) {
 					if (is_array($thisfile_riff['AVI ']['hdrl']['strl']['strh'])) {
@@ -900,6 +910,14 @@ class getid3_riff extends getid3_handler
 											$thisfile_audio_streams_currentstream['dataformat']   = $thisfile_audio_dataformat;
 											$thisfile_audio_streams_currentstream['lossless']     = $thisfile_audio['lossless'];
 											$thisfile_audio_streams_currentstream['bitrate_mode'] = $thisfile_audio['bitrate_mode'];
+
+											if ($onlyAudioStreams) {
+												// no video frames to calculate the playtime from
+												$dwScale  = $this->EitherEndian2Int(substr($strhData, 20, 4));
+												$dwRate   = $this->EitherEndian2Int(substr($strhData, 24, 4));
+												$dwLength = $this->EitherEndian2Int(substr($strhData, 32, 4));
+												$info['playtime_seconds'] = max($info['playtime_seconds'] ?? 0, (float) getid3_lib::SafeDiv($dwLength * $dwScale, $dwRate));
+											}
 											break;
 
 
@@ -1379,10 +1397,10 @@ class getid3_riff extends getid3_handler
 		if (!isset($info['playtime_seconds'])) {
 			$info['playtime_seconds'] = 0;
 		}
-		if (isset($thisfile_riff_raw['strh'][0]['dwLength']) && isset($thisfile_riff_raw['avih']['dwMicroSecPerFrame'])) { // @phpstan-ignore-line
+		if (isset($thisfile_riff_raw['strh'][0]['dwLength']) && !empty($thisfile_riff_raw['avih']['dwMicroSecPerFrame'])) { // @phpstan-ignore-line
 			// needed for >2GB AVIs where 'avih' chunk only lists number of frames in that chunk, not entire movie
 			$info['playtime_seconds'] = $thisfile_riff_raw['strh'][0]['dwLength'] * ($thisfile_riff_raw['avih']['dwMicroSecPerFrame'] / 1000000);
-		} elseif (isset($thisfile_riff_raw['avih']['dwTotalFrames']) && isset($thisfile_riff_raw['avih']['dwMicroSecPerFrame'])) { // @phpstan-ignore-line
+		} elseif (isset($thisfile_riff_raw['avih']['dwTotalFrames']) && !empty($thisfile_riff_raw['avih']['dwMicroSecPerFrame'])) { // @phpstan-ignore-line
 			$info['playtime_seconds'] = $thisfile_riff_raw['avih']['dwTotalFrames'] * ($thisfile_riff_raw['avih']['dwMicroSecPerFrame'] / 1000000);
 		}
 
@@ -1395,6 +1413,9 @@ class getid3_riff extends getid3_handler
 
 			} elseif ($thisfile_riff_audio !== null && $thisfile_riff_video === null) { // @phpstan-ignore-line
 
+				if (isset($thisfile_riff['AVI ']) && !empty($thisfile_audio['streams'])) {
+					$thisfile_audio['bitrate'] = array_sum(array_column($thisfile_audio['streams'], 'bitrate'));
+				}
 				if (!isset($thisfile_audio['bitrate'])) {
 					$thisfile_audio['bitrate'] = ((($info['avdataend'] - $info['avdataoffset']) / $info['playtime_seconds']) * 8);
 				}
