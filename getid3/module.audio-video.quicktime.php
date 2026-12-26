@@ -317,6 +317,7 @@ $this->error('HEIF files not currently supported');
 				case 'rmra': // Reference Movie Record Atom
 				case 'rmda': // Reference Movie Descriptor Atom
 				case 'gmhd': // Generic Media info HeaDer atom (seen on QTVR)
+				case 'wave': // sound sample description extensions
 					$atom_structure['subatoms'] = $this->QuicktimeParseContainerAtom($atom_data, $baseoffset + 8, $atomHierarchy, $ParseAllPossibleAtoms);
 					break;
 
@@ -950,14 +951,63 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 
 									case 'mp4a':
 									case 'alac':
-										$atom_structure['sample_description_table'][$i]['subatoms'] = $this->QuicktimeParseContainerAtom(substr($atom_structure['sample_description_table'][$i]['data'], 20), $baseoffset + $stsdEntriesDataOffset - 20 - 16, $atomHierarchy, $ParseAllPossibleAtoms);
-										if (($atom_structure['sample_description_table'][$i]['data_format'] == 'alac') && empty($atom_structure['sample_description_table'][$i]['audio_sample_rate'])) {
-											// rates above 65535 Hz do not fit the 16.16 field; the ALACSpecificConfig cookie ends with the 32-bit sample rate
-											foreach ((array) $atom_structure['sample_description_table'][$i]['subatoms'] as $subatom) {
-												if (isset($subatom['name'], $subatom['data']) && ($subatom['name'] == 'alac') && (strlen($subatom['data']) >= 28)) {
-													$atom_structure['sample_description_table'][$i]['audio_sample_rate'] = getid3_lib::BigEndian2Int(substr($subatom['data'], -4));
-												}
+									case 'sowt':
+									case 'twos':
+									case 'in24':
+									case 'in32':
+									case 'fl32':
+									case 'fl64':
+									case 'lpcm':
+									case 'alaw':
+									case 'ulaw':
+									case 'ima4':
+										// versions 1 and 2 of the QuickTime sound description have more fields before the extension atoms
+										// https://developer.apple.com/documentation/quicktime-file-format/sound_sample_description_version_2
+										$sound_description_size = 20;
+										if ($atom_structure['sample_description_table'][$i]['encoder_version'] == 1) {
+											$sound_description_size = 36;
+										} elseif ($atom_structure['sample_description_table'][$i]['encoder_version'] == 2) {
+											// the fields of version 0 have fixed values here (3 channels, 16 bits, 1 Hz), the real values follow them
+											$sound_description_size = 56;
+											$atom_structure['sample_description_table'][$i]['audio_sample_rate'] = getid3_lib::BigEndian2Float(substr($atom_structure['sample_description_table'][$i]['data'], 24, 8));
+											$atom_structure['sample_description_table'][$i]['audio_channels']    =   getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 32, 4));
+											if ($bits_per_channel = getid3_lib::BigEndian2Int(substr($atom_structure['sample_description_table'][$i]['data'], 40, 4))) { // zero for compressed audio
+												$atom_structure['sample_description_table'][$i]['audio_bit_depth'] = $bits_per_channel;
 											}
+										}
+										$atom_structure['sample_description_table'][$i]['subatoms'] = $this->QuicktimeParseContainerAtom(substr($atom_structure['sample_description_table'][$i]['data'], $sound_description_size), $baseoffset + $stsdEntriesDataOffset - 20 - 16, $atomHierarchy, $ParseAllPossibleAtoms);
+
+										switch ($atom_structure['sample_description_table'][$i]['data_format']) {
+											case 'alac':
+												// rates above 65535 Hz do not fit the 16.16 field and QuickTime files always store 16 bits; the ALACSpecificConfig cookie has the real values
+												$subatoms = (array) $atom_structure['sample_description_table'][$i]['subatoms'];
+												foreach ($subatoms as $subatom) {
+													if (isset($subatom['name']) && ($subatom['name'] == 'wave') && !empty($subatom['subatoms'])) {
+														$subatoms = array_merge($subatoms, $subatom['subatoms']);
+													}
+												}
+												foreach ($subatoms as $subatom) {
+													if (isset($subatom['name'], $subatom['data']) && ($subatom['name'] == 'alac') && (strlen($subatom['data']) >= 28)) {
+														$atom_structure['sample_description_table'][$i]['audio_bit_depth']   = getid3_lib::BigEndian2Int(substr($subatom['data'], 9, 1));
+														$atom_structure['sample_description_table'][$i]['audio_sample_rate'] = getid3_lib::BigEndian2Int(substr($subatom['data'], -4));
+													}
+												}
+												break;
+											// version 1 stores 16 bits for these too
+											case 'in24':
+												$atom_structure['sample_description_table'][$i]['audio_bit_depth'] = 24;
+												break;
+											case 'in32':
+											case 'fl32':
+												$atom_structure['sample_description_table'][$i]['audio_bit_depth'] = 32;
+												break;
+											case 'fl64':
+												$atom_structure['sample_description_table'][$i]['audio_bit_depth'] = 64;
+												break;
+											case 'alaw':
+											case 'ulaw':
+												$atom_structure['sample_description_table'][$i]['audio_bit_depth'] = 8;
+												break;
 										}
 
 										$info['quicktime']['audio']['codec']       = $this->QuicktimeAudioCodecLookup($atom_structure['sample_description_table'][$i]['data_format']);
@@ -977,6 +1027,7 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 											case 'in32': // 32-bit Integer
 											case 'fl32': // 32-bit Floating Point
 											case 'fl64': // 64-bit Floating Point
+											case 'lpcm': // Linear PCM, format is described in version 2 of the sound description
 												$info['audio']['lossless'] = $info['quicktime']['audio']['lossless'] = true;
 												$info['audio']['bitrate']  = $info['quicktime']['audio']['bitrate']  = $info['audio']['channels'] * $info['audio']['bits_per_sample'] * $info['audio']['sample_rate'];
 												break;
@@ -2224,6 +2275,15 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					// A QuickTime movie can contain none, one, or several timed metadata tracks. Timed metadata tracks can refer to multiple tracks.
 					// Metadata tracks are linked to the tracks they describe using a track-reference of type 'cdsc'. The metadata track holds the 'cdsc' track reference.
 					$atom_structure['track_number'] = getid3_lib::BigEndian2Int($atom_data);
+					break;
+
+
+				case 'frma': // original data FoRMAt of the sound, in "wave"
+				case 'mp4a': // sound extension without documented content, in "wave"
+				case 'enda': // little ENDiAn flag of the sound, in "wave"
+				case 'alac': // Apple Lossless codec configuration
+				case 'chan': // audio CHANnel layout
+					$atom_structure['data'] = $atom_data;
 					break;
 
 
