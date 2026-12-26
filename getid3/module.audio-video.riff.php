@@ -762,9 +762,12 @@ class getid3_riff extends getid3_handler
 					foreach (($thisfile_riff['AVI ']['hdrl']['strl']['strh'] ?? array()) as $strh) {
 						$streamTypes[] = substr($strh['data'] ?? '', 0, 4);
 					}
-					if (($thisfile_riff_raw_avih['dwMicroSecPerFrame'] == 0) && (array_unique($streamTypes) !== array('auds'))) {
-						$this->error('Corrupt RIFF file: avih.dwMicroSecPerFrame == zero');
-						return false;
+					if ($thisfile_riff_raw_avih['dwMicroSecPerFrame'] == 0) {
+						if (array_unique($streamTypes) !== array('auds')) {
+							$this->error('Corrupt RIFF file: avih.dwMicroSecPerFrame == zero');
+							return false;
+						}
+						$onlyAudioStreams = true;
 					}
 
 					$flags = array(
@@ -800,8 +803,7 @@ class getid3_riff extends getid3_handler
 						$thisfile_riff_raw_avih['flags'][$flag] = (bool) ($thisfile_riff_raw_avih['dwFlags'] & $value);
 					}
 
-					if ($thisfile_riff_raw_avih['dwMicroSecPerFrame'] == 0) {
-						$onlyAudioStreams = true;
+					if ($onlyAudioStreams) {
 						$thisfile_video = array();
 					} else {
 						// shortcut
@@ -1397,10 +1399,10 @@ class getid3_riff extends getid3_handler
 		if (!isset($info['playtime_seconds'])) {
 			$info['playtime_seconds'] = 0;
 		}
-		if (isset($thisfile_riff_raw['strh'][0]['dwLength']) && !empty($thisfile_riff_raw['avih']['dwMicroSecPerFrame'])) { // @phpstan-ignore-line
+		if (isset($thisfile_riff_raw['strh'][0]['dwLength']) && isset($thisfile_riff_raw['avih']['dwMicroSecPerFrame']) && ($thisfile_riff_raw['avih']['dwMicroSecPerFrame'] > 0)) { // @phpstan-ignore-line
 			// needed for >2GB AVIs where 'avih' chunk only lists number of frames in that chunk, not entire movie
 			$info['playtime_seconds'] = $thisfile_riff_raw['strh'][0]['dwLength'] * ($thisfile_riff_raw['avih']['dwMicroSecPerFrame'] / 1000000);
-		} elseif (isset($thisfile_riff_raw['avih']['dwTotalFrames']) && !empty($thisfile_riff_raw['avih']['dwMicroSecPerFrame'])) { // @phpstan-ignore-line
+		} elseif (isset($thisfile_riff_raw['avih']['dwTotalFrames']) && isset($thisfile_riff_raw['avih']['dwMicroSecPerFrame']) && ($thisfile_riff_raw['avih']['dwMicroSecPerFrame'] > 0)) { // @phpstan-ignore-line
 			$info['playtime_seconds'] = $thisfile_riff_raw['avih']['dwTotalFrames'] * ($thisfile_riff_raw['avih']['dwMicroSecPerFrame'] / 1000000);
 		}
 
