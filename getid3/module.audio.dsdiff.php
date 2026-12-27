@@ -225,8 +225,22 @@ class getid3_dsdiff extends getid3_handler
 					$this->fseek($endOfID3v2);
 					break;
 
-				case 'DSD ': // DSD sound data chunk
 				case 'DST ': // DST sound data chunk
+					$endOfDST = $this->ftell() + $datasize;
+					$FRTE = $this->fread(18); // the first chunk inside is the DST FRame InformaTion chunk
+					if (substr($FRTE, 0, 4) == 'FRTE') {
+						$thisChunk['num_frames'] = getid3_lib::BigEndian2Int(substr($FRTE, 12, 4));
+						$thisChunk['frame_rate'] = getid3_lib::BigEndian2Int(substr($FRTE, 16, 2));
+						if ($thisChunk['num_frames'] && $thisChunk['frame_rate']) {
+							$info['playtime_seconds']      = $thisChunk['num_frames'] / $thisChunk['frame_rate'];
+							$info['audio']['bitrate']      = $thisChunk['size'] * 8 / $info['playtime_seconds'];
+							$info['audio']['bitrate_mode'] = 'vbr';
+						}
+					}
+					unset($FRTE);
+					$this->fseek($endOfDST);
+					break;
+				case 'DSD ': // DSD sound data chunk
 					// actual audio data, we're not interested, skip
 					$this->fseek($datasize, SEEK_CUR);
 					break;
