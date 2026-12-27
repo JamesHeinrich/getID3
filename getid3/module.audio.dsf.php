@@ -98,7 +98,7 @@ class getid3_dsf extends getid3_handler
 		$info['dsf']['data']['data_chunk_size']    = getid3_lib::LittleEndian2Int(substr($dsfheader, $headeroffset, 8));
 		$headeroffset += 8;
 		$info['avdataoffset'] = $headeroffset;
-		$info['avdataend']    = $info['avdataoffset'] + $info['dsf']['data']['data_chunk_size'];
+		$info['avdataend']    = $info['avdataoffset'] + $info['dsf']['data']['data_chunk_size'] - 12; // chunk size includes the 12 bytes of magic and size
 
 
 		if ($info['dsf']['dsd']['meta_chunk_offset'] > 0) {
@@ -111,11 +111,11 @@ class getid3_dsf extends getid3_handler
 
 		$info['dsf']['fmt']['channel_type'] = $this->DSFchannelTypeLookup($info['dsf']['fmt']['channel_type_id']);
 		$info['audio']['channelmode']       = $info['dsf']['fmt']['channel_type'];
-		$info['audio']['bits_per_sample']   = $info['dsf']['fmt']['bits_per_sample'];
+		$info['audio']['bits_per_sample']   = 1; // DSD is always 1-bit, [dsf][fmt][bits_per_sample] is the bit order: 1 = LSB first, 8 = MSB first
 		$info['audio']['sample_rate']       = $info['dsf']['fmt']['sample_rate'];
 		$info['audio']['channels']          = $info['dsf']['fmt']['channels'];
 		$info['audio']['bitrate']           = $info['audio']['bits_per_sample'] * $info['audio']['sample_rate'] * $info['audio']['channels'];
-		$info['playtime_seconds']           = getid3_lib::SafeDiv($info['dsf']['data']['data_chunk_size'] * 8, $info['audio']['bitrate']);
+		$info['playtime_seconds']           = getid3_lib::SafeDiv($info['dsf']['fmt']['sample_count'], $info['audio']['sample_rate']); // the data is padded to whole blocks
 
 		return true;
 	}
