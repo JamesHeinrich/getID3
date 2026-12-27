@@ -89,6 +89,10 @@ class getid3_midi extends getid3_handler
 				$tracksize = getid3_lib::BigEndian2Int(substr($MIDIdata, $offset, 4));
 				$offset += 4;
 				//$thisfile_midi['tracks'][$i]['size'] = $tracksize;
+				$bytesmissing = min($offset + $tracksize - strlen($MIDIdata), $info['avdataend'] - $this->ftell());
+				if ($bytesmissing > 0) {
+					$MIDIdata .= $this->fread($bytesmissing);
+				}
 				$trackdataarray[$i] = substr($MIDIdata, $offset, $tracksize);
 				$offset += $tracksize;
 			} else {
