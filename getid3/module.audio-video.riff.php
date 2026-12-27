@@ -1146,6 +1146,12 @@ class getid3_riff extends getid3_handler
 						$this->error('Corrupted AIFF file: sample_rate == zero');
 						return false;
 					}
+					// these codecs count packets instead of sample frames in COMM
+					$samples_per_packet = array('ima4'=>64, 'MAC3'=>6, 'MAC6'=>6);
+					if (isset($thisfile_riff_audio['codec_fourcc']) && isset($samples_per_packet[$thisfile_riff_audio['codec_fourcc']])) {
+						$thisfile_riff_audio['total_samples'] *= $samples_per_packet[$thisfile_riff_audio['codec_fourcc']];
+						$thisfile_audio['lossless'] = false;
+					}
 					$info['playtime_seconds'] = $thisfile_riff_audio['total_samples'] / $thisfile_audio['sample_rate'];
 				}
 
