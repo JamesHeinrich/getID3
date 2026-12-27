@@ -314,6 +314,8 @@ class getid3_bmp extends getid3_handler
 				$PaletteEntries = $thisfile_bmp_header_raw['colors_used'];
 			}
 			if ($PaletteEntries > 0) {
+				// the palette follows the header, whose size depends on the version
+				$this->fseek($info['avdataoffset'] + 14 + $thisfile_bmp_header_raw['header_size'] + ((($thisfile_bmp_header_raw['header_size'] == 40) && ($thisfile_bmp_header_raw['compression'] == 3)) ? 12 : 0));
 				$BMPpalette = $this->fread(4 * $PaletteEntries);
 				$paletteoffset = 0;
 				for ($i = 0; $i < $PaletteEntries; $i++) {
@@ -343,7 +345,7 @@ class getid3_bmp extends getid3_handler
 				$RowByteLength = ceil(($thisfile_bmp_header_raw['width'] * ($thisfile_bmp_header_raw['bits_per_pixel'] / 8)) / 4) * 4; // round up to nearest DWORD boundry
 				$BMPpixelData = $this->fread($thisfile_bmp_header_raw['height'] * $RowByteLength);
 				$pixeldataoffset = 0;
-				$thisfile_bmp_header_raw['compression'] = (isset($thisfile_bmp_header_raw['compression']) ? $thisfile_bmp_header_raw['compression'] : '');
+				$thisfile_bmp_header_raw['compression'] = (isset($thisfile_bmp_header_raw['compression']) ? $thisfile_bmp_header_raw['compression'] : 0); // OS/2 version 1 files are never compressed
 				switch ($thisfile_bmp_header_raw['compression']) {
 
 					case 0: // BI_RGB
