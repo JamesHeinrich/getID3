@@ -295,6 +295,15 @@ class getid3_midi extends getid3_handler
 								break;
 						}
 
+					} elseif (($MIDIevents[$tracknumber][$eventid]['eventid'] == 0x0F) && in_array($MIDIevents[$tracknumber][$eventid]['channel'], array(0x00, 0x07))) { // SysEx (F0) or its continuation / escape (F7)
+
+						$SysExLength = 0;
+						do {
+							$vLengthByte = ord(substr($trackdata, $eventsoffset++, 1));
+							$SysExLength = ($SysExLength << 7) + ($vLengthByte & 0x7F);
+						} while ($vLengthByte & 0x80);
+						$eventsoffset += $SysExLength;
+
 					} else {
 
 						$this->warning('Unhandled MIDI Event ID: '.$MIDIevents[$tracknumber][$eventid]['eventid'].' + Channel ID: '.$MIDIevents[$tracknumber][$eventid]['channel']);
