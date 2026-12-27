@@ -374,9 +374,10 @@ class getid3_lib
 		if ($signed && !$synchsafe) {
 			// synchsafe ints are not allowed to be signed
 			if ($bytewordlen <= PHP_INT_SIZE) {
-				$signMaskBit = 0x80 << (8 * ($bytewordlen - 1));
-				if ($intvalue & $signMaskBit) {
-					$intvalue = 0 - ($intvalue & ($signMaskBit - 1));
+				// two's complement: with the sign bit set, the value is minus (inverted bits + 1)
+				// (e.g. "\xFF" is -1 and "\x80" is -128)
+				if (ord($byteword[0]) & 0x80) {
+					$intvalue = 0 - (self::BigEndian2Int(~$byteword) + 1);
 				}
 			} else {
 				throw new Exception('ERROR: Cannot have signed integers larger than '.(8 * PHP_INT_SIZE).'-bits ('.strlen($byteword).') in self::BigEndian2Int()');
