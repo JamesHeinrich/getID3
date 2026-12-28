@@ -36,6 +36,7 @@ class getid3_tar extends getid3_handler
 
 		$unpack_header = 'a100fname/a8mode/a8uid/a8gid/a12size/a12mtime/a8chksum/a1typflag/a100lnkname/a6magic/a2ver/a32uname/a32gname/a8devmaj/a8devmin/a155prefix';
 		$null_512k = str_repeat("\x00", 512); // end-of-file marker
+		$extended = array(); // values that replace header fields of the next file
 
 		$this->fseek(0);
 		while (!feof($this->getid3->fp)) {
@@ -87,6 +88,31 @@ class getid3_tar extends getid3_handler
 				break;
 			}
 
+			// Long names and link names don't fit in the header, they are stored as the data of an extra entry before the file
+			if (in_array($typflag, array('L', 'K', 'x', 'g'), true)) {
+				$data_offset = $this->ftell();
+				if ($typflag != 'g') { // global header, doesn't belong to one file
+					$data = ($size > 0) ? $this->fread(min($size, 1048576)) : '';
+					if ($typflag == 'x') {
+						$extended = array_merge($extended, self::parse_pax_header($data));
+					} else {
+						$extended[($typflag == 'L') ? 'path' : 'linkpath'] = rtrim($data, "\x00");
+					}
+				}
+				$this->fseek($data_offset + (int) (ceil($size / 512) * 512));
+				continue;
+			}
+			if (isset($extended['path'])) {
+				$name = $extended['path'];
+			}
+			if (isset($extended['linkpath'])) {
+				$lnkname = $extended['linkpath'];
+			}
+			if (isset($extended['size']) && preg_match('#^[0-9]+$#', $extended['size'])) {
+				$size = (int) $extended['size'];
+			}
+			$extended = array();
+
 			// Read to the next chunk
 			$this->fseek($size, SEEK_CUR);
 
@@ -120,6 +146,31 @@ class getid3_tar extends getid3_handler
 			$info['tar']['files'] = getid3_lib::array_merge_clobber($info['tar']['files'], getid3_lib::CreateDeepArray($name, '/', $size));
 		}
 		return true;
+	}
+
+	/**
+	 * Parses the records of a pax extended header: "<length> <key>=<value>\n", where <length> is the size of the whole record
+	 *
+	 * @param string $data
+	 *
+	 * @return array<string, string>
+	 */
+	public static function parse_pax_header($data) {
+		$records = array();
+		$offset  = 0;
+		while (preg_match('#\\G([0-9]+) ([^=]+)=#', $data, $matches, 0, $offset)) {
+			$length = (int) $matches[1];
+			$prefix_length = strlen($matches[0]);
+			if ($length <= $prefix_length) {
+				break;
+			}
+			$records[$matches[2]] = (string) substr($data, $offset + $prefix_length, $length - $prefix_length - 1);
+			$offset += $length;
+			if ($offset >= strlen($data)) {
+				break;
+			}
+		}
+		return $records;
 	}
 
 	/**
