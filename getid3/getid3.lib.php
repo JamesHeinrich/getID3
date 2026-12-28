@@ -665,10 +665,14 @@ class getid3_lib
 
 	/**
 	 * @param string $rawdata
+	 * @param bool   $signed
 	 *
 	 * @return float
 	 */
-	public static function FixedPoint16_16($rawdata) {
+	public static function FixedPoint16_16($rawdata, $signed=false) {
+		if ($signed) {
+			return (float) (self::BigEndian2Int(substr($rawdata, 0, 4), false, true) / pow(2, 16));
+		}
 		return self::BigEndian2Int(substr($rawdata, 0, 2)) + (float) (self::BigEndian2Int(substr($rawdata, 2, 2)) / pow(2, 16));
 	}
 
