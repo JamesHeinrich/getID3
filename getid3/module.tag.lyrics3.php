@@ -206,6 +206,11 @@ class getid3_lyrics3 extends getid3_handler
 					while (strlen($rawdata) > 0) {
 						$fieldname = substr($rawdata, 0, 3);
 						$fieldsize = (int) substr($rawdata, 3, 5);
+						if ($fieldsize < 0) {
+							// a negative size would stop the loop from advancing through $rawdata
+							$this->warning('Lyrics3v2 field "'.$fieldname.'" has an invalid size ('.$fieldsize.'), remaining Lyrics3 data ignored');
+							break;
+						}
 						$ParsedLyrics3['raw'][$fieldname] = substr($rawdata, 8, $fieldsize);
 						$rawdata = substr($rawdata, 3 + 5 + $fieldsize);
 					}
