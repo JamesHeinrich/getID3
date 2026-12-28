@@ -45,7 +45,7 @@ class getid3_midi extends getid3_handler
 		$info['audio']['dataformat'] = 'midi';
 
 		$this->fseek($info['avdataoffset']);
-		$MIDIdata = $this->fread($this->getid3->fread_buffer_size());
+		$MIDIdata = $this->fread(max($this->getid3->fread_buffer_size(), 1048576)); // tracks are often longer than the default buffer of 32kB
 
 		$minHeaderSize = 14; // MIDI header (4+4+2+2+2)
 		$minTrackHeaderSize = 8; // Track header (4+4)
