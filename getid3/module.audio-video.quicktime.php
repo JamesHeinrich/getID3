@@ -2189,9 +2189,10 @@ $this->warning('incomplete/incorrect handling of "stsd" with Parrot metadata in 
 					$info['quicktime']['comments']['gps_location']  = array(          $this->LociString(substr($atom_data, 6), $loffset));
 					$loci_data = substr($atom_data, 6 + $loffset);
 					$info['quicktime']['comments']['gps_role']      = array(  getid3_lib::BigEndian2Int(substr($loci_data, 0, 1)));
-					$info['quicktime']['comments']['gps_longitude'] = array(getid3_lib::FixedPoint16_16(substr($loci_data, 1, 4)));
-					$info['quicktime']['comments']['gps_latitude']  = array(getid3_lib::FixedPoint16_16(substr($loci_data, 5, 4)));
-					$info['quicktime']['comments']['gps_altitude']  = array(getid3_lib::FixedPoint16_16(substr($loci_data, 9, 4)));
+					// longitude, latitude and altitude are signed 16.16 fixed-point values (3GPP TS 26.244), so west, south and below sea level are negative
+					$info['quicktime']['comments']['gps_longitude'] = array(getid3_lib::FixedPoint16_16(substr($loci_data, 1, 4), true));
+					$info['quicktime']['comments']['gps_latitude']  = array(getid3_lib::FixedPoint16_16(substr($loci_data, 5, 4), true));
+					$info['quicktime']['comments']['gps_altitude']  = array(getid3_lib::FixedPoint16_16(substr($loci_data, 9, 4), true));
 					$info['quicktime']['comments']['gps_body']      = array(          $this->LociString(substr($loci_data, 13           ), $loffset));
 					$info['quicktime']['comments']['gps_notes']     = array(          $this->LociString(substr($loci_data, 13 + $loffset), $loffset));
 					break;
@@ -3187,19 +3188,23 @@ $this->error('fragmented mp4 files not currently supported');
 		}
 		// check for BOM
 		if (($len > 2) && ((($lstring[0] == "\xFE") && ($lstring[1] == "\xFF")) || (($lstring[0] == "\xFF") && ($lstring[1] == "\xFE")))) {
-			// UTF-16
-			if (preg_match('/(.*)\x00/', $lstring, $lmatches)) {
-				$count = strlen($lmatches[1]) * 2 + 2; //account for 2 byte characters and trailing \x0000
-				return getid3_lib::iconv_fallback_utf16_utf8($lmatches[1]);
-			} else {
-				return '';
+			// UTF-16: the string ends at the first \x00\x00 that starts on a character boundary
+			for ($i = 2; ($i + 1) < $len; $i += 2) {
+				if (($lstring[$i] == "\x00") && ($lstring[$i + 1] == "\x00")) {
+					$count = $i + 2; // BOM and characters, plus trailing \x0000
+					return getid3_lib::iconv_fallback_utf16_utf8(substr($lstring, 0, $i));
+				}
 			}
+			$count = $len; // no terminator: the string runs to the end of the data
+			return '';
 		}
-		// UTF-8
-		if (preg_match('/(.*)\x00/', $lstring, $lmatches)) {
-			$count = strlen($lmatches[1]) + 1; //account for trailing \x00
-			return $lmatches[1];
+		// UTF-8: the string ends at the first \x00 (the fields that follow it are binary and can hold more \x00 bytes)
+		$nullpos = strpos($lstring, "\x00");
+		if ($nullpos !== false) {
+			$count = $nullpos + 1; // account for trailing \x00
+			return substr($lstring, 0, $nullpos);
 		}
+		$count = $len; // no terminator: the string runs to the end of the data
 		return '';
 	}
 
