@@ -51,7 +51,13 @@ class getid3_tiff extends getid3_handler
 
 		$nextIFDoffset = $this->TIFFendian2Int($this->fread(4), $info['tiff']['byte_order']);
 
+		$seenIFDoffsets = array();
 		while ($nextIFDoffset > 0) {
+			if (isset($seenIFDoffsets[$nextIFDoffset])) {
+				$this->warning('TIFF IFD at offset '.$nextIFDoffset.' is referenced more than once, stopped reading IFDs');
+				break;
+			}
+			$seenIFDoffsets[$nextIFDoffset] = true;
 
 			$CurrentIFD['offset'] = $nextIFDoffset;
 
