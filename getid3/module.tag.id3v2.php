@@ -556,7 +556,7 @@ class getid3_id3v2 extends getid3_handler
 		$genre_elements = explode("\x00", $genrestring);
 		foreach ($genre_elements as $element) {
 			$element = trim($element);
-			if ($element) {
+			if (strlen($element) > 0) {
 				if (preg_match('#^[0-9]{1,3}$#', $element)) {
 					$clean_genres[] = getid3_id3v1::LookupGenreName($element);
 				} else {
@@ -698,7 +698,7 @@ class getid3_id3v2 extends getid3_handler
 			$parsedFrame['description'] = trim(getid3_lib::iconv_fallback($parsedFrame['encoding'], $info['id3v2']['encoding'], $parsedFrame['description']));
 			$parsedFrame['data'] = substr($parsedFrame['data'], $frame_terminatorpos + strlen($frame_textencoding_terminator));
 			$parsedFrame['data'] = $this->RemoveStringTerminator($parsedFrame['data'], $frame_textencoding_terminator);
-			if (!empty($parsedFrame['framenameshort']) && !empty($parsedFrame['data'])) {
+			if (!empty($parsedFrame['framenameshort']) && (strlen($parsedFrame['data']) > 0)) {
 				$commentkey = ($parsedFrame['description'] ? $parsedFrame['description'] : (isset($info['id3v2']['comments'][$parsedFrame['framenameshort']]) ? count($info['id3v2']['comments'][$parsedFrame['framenameshort']]) : 0));
 				if (!isset($info['id3v2']['comments'][$parsedFrame['framenameshort']]) || !array_key_exists($commentkey, $info['id3v2']['comments'][$parsedFrame['framenameshort']])) {
 					$info['id3v2']['comments'][$parsedFrame['framenameshort']][$commentkey] = trim(getid3_lib::iconv_fallback($parsedFrame['encoding'], $info['id3v2']['encoding'], $parsedFrame['data']));
@@ -808,7 +808,7 @@ class getid3_id3v2 extends getid3_handler
 
 			$parsedFrame['encodingid'] = $frame_textencoding;
 			$parsedFrame['encoding']   = $this->TextEncodingNameLookup($frame_textencoding);
-			if (!empty($parsedFrame['framenameshort']) && !empty($parsedFrame['data'])) {
+			if (!empty($parsedFrame['framenameshort']) && (strlen($parsedFrame['data']) > 0)) {
 				// ID3v2.3 specs say that TPE1 (and others) can contain multiple artist values separated with /
 				// This of course breaks when an artist name contains slash character, e.g. "AC/DC"
 				// MP3tag (maybe others) implement alternative system where multiple artists are null-separated, which makes more sense
@@ -1026,7 +1026,7 @@ class getid3_id3v2 extends getid3_handler
 
 				$parsedFrame['language']     = $frame_language;
 				$parsedFrame['languagename'] = $this->LanguageLookup($frame_language, false);
-				if (!empty($parsedFrame['framenameshort']) && !empty($parsedFrame['data'])) {
+				if (!empty($parsedFrame['framenameshort']) && (strlen($parsedFrame['data']) > 0)) {
 					$info['id3v2']['comments'][$parsedFrame['framenameshort']][] = getid3_lib::iconv_fallback($parsedFrame['encoding'], $info['id3v2']['encoding'], $parsedFrame['data']);
 				}
 			} else {
@@ -1137,7 +1137,7 @@ class getid3_id3v2 extends getid3_handler
 				$parsedFrame['language']     = $frame_language;
 				$parsedFrame['languagename'] = $this->LanguageLookup($frame_language, false);
 				$parsedFrame['data']         = $frame_text;
-				if (!empty($parsedFrame['framenameshort']) && !empty($parsedFrame['data'])) {
+				if (!empty($parsedFrame['framenameshort']) && (strlen($parsedFrame['data']) > 0)) {
 					$commentkey = ($parsedFrame['description'] ? $parsedFrame['description'] : (!empty($info['id3v2']['comments'][$parsedFrame['framenameshort']]) ? count($info['id3v2']['comments'][$parsedFrame['framenameshort']]) : 0));
 					if (!isset($info['id3v2']['comments'][$parsedFrame['framenameshort']]) || !array_key_exists($commentkey, $info['id3v2']['comments'][$parsedFrame['framenameshort']])) {
 						$info['id3v2']['comments'][$parsedFrame['framenameshort']][$commentkey] = getid3_lib::iconv_fallback($parsedFrame['encoding'], $info['id3v2']['encoding'], $parsedFrame['data']);
@@ -1735,7 +1735,7 @@ class getid3_id3v2 extends getid3_handler
 
 			$parsedFrame['data'] = (string) substr($parsedFrame['data'], $frame_offset);
 			$parsedFrame['data'] = $this->RemoveStringTerminator($parsedFrame['data'], $this->TextEncodingTerminatorLookup($frame_textencoding));
-			if (!empty($parsedFrame['framenameshort']) && !empty($parsedFrame['data'])) {
+			if (!empty($parsedFrame['framenameshort']) && (strlen($parsedFrame['data']) > 0)) {
 				$info['id3v2']['comments'][$parsedFrame['framenameshort']][] = getid3_lib::iconv_fallback($parsedFrame['encoding'], $info['id3v2']['encoding'], $parsedFrame['data']);
 			}
 			unset($parsedFrame['data']);
