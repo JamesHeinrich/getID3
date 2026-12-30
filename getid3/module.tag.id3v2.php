@@ -2037,7 +2037,7 @@ class getid3_id3v2 extends getid3_handler
 					$subframe = array();
 					$subframe['name']      =                           substr($parsedFrame['data'], $frame_offset, 4);
 					$frame_offset += 4;
-					$subframe['size']      = getid3_lib::BigEndian2Int(substr($parsedFrame['data'], $frame_offset, 4));
+					$subframe['size']      = $this->ParseID3v2SubframeSize($parsedFrame['data'], $frame_offset);
 					$frame_offset += 4;
 					$subframe['flags_raw'] = getid3_lib::BigEndian2Int(substr($parsedFrame['data'], $frame_offset, 2));
 					$frame_offset += 2;
@@ -2166,7 +2166,7 @@ class getid3_id3v2 extends getid3_handler
 					$subframe = array();
 					$subframe['name']      =                           substr($parsedFrame['data'], $frame_offset, 4);
 					$frame_offset += 4;
-					$subframe['size']      = getid3_lib::BigEndian2Int(substr($parsedFrame['data'], $frame_offset, 4));
+					$subframe['size']      = $this->ParseID3v2SubframeSize($parsedFrame['data'], $frame_offset);
 					$frame_offset += 4;
 					$subframe['flags_raw'] = getid3_lib::BigEndian2Int(substr($parsedFrame['data'], $frame_offset, 2));
 					$frame_offset += 2;
@@ -2217,6 +2217,34 @@ class getid3_id3v2 extends getid3_handler
 		}
 
 		return true;
+	}
+
+	/**
+	 * Size of a frame inside a CHAP or CTOC frame: a 32-bit integer in ID3v2.3, synchsafe in ID3v2.4. Some programs
+	 * mix these up, so take the first one that ends at the next frame, at zero padding or at the end of the data.
+	 *
+	 * @param string $data   data of the CHAP or CTOC frame
+	 * @param int    $offset offset of the size in $data
+	 *
+	 * @return int
+	 */
+	public function ParseID3v2SubframeSize($data, $offset) {
+		$datalength = strlen($data);
+		$sizebytes  = substr($data, $offset, 4);
+		if (getid3_lib::BigEndian2Int($sizebytes) < 128) {
+			return getid3_lib::BigEndian2Int($sizebytes); // the same number either way
+		}
+		foreach (array(false, true) as $synchsafe) {
+			if ($synchsafe && preg_match('#[\x80-\xFF]#', $sizebytes)) {
+				break; // a synchsafe integer never has the high bit set
+			}
+			$size = getid3_lib::BigEndian2Int($sizebytes, $synchsafe);
+			$end  = $offset + 6 + $size; // 4 bytes size, 2 bytes flags
+			if (($end <= $datalength) && ((strspn($data, "\x00", $end) == ($datalength - $end)) || self::IsValidID3v2FrameName(substr($data, $end, 4), 4))) {
+				return $size;
+			}
+		}
+		return getid3_lib::BigEndian2Int($sizebytes);
 	}
 
 	/**
