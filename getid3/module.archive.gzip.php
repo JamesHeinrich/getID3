@@ -208,7 +208,12 @@ class getid3_gzip extends getid3_handler
 					$cdata = substr($buff, $fpointer);
 					$cdata = substr($cdata, 0, strlen($cdata) - 8);
 					$csize = strlen($cdata);
-					$inflated = gzinflate($cdata);
+					$decompression_limit = getid3_lib::DecompressionLimit($this->getid3->memory_limit);
+					$inflated = @gzinflate($cdata, $decompression_limit);
+					if ($inflated === false) {
+						$this->warning('gzinflate() failed on compressed contents of GZIP file');
+						continue;
+					}
 
 					// Calculate CRC32 for inflated content
 					$thisInfo['crc32_valid'] = sprintf('%u', crc32($inflated)) == $thisInfo['crc32'];
@@ -218,6 +223,9 @@ class getid3_gzip extends getid3_handler
 					$getid3_temp = new getID3();
 					$determined_format = $getid3_temp->GetFileFormat($formattest);
 					unset($getid3_temp);
+					if (!$determined_format) {
+						continue;
+					}
 
 					// file format is determined
 					$determined_format['module'] = (isset($determined_format['module']) ? $determined_format['module'] : '');
