@@ -952,6 +952,12 @@ class getid3_id3v2 extends getid3_handler
 				$deviationbitstream .= getid3_lib::BigEndian2Bin(substr($parsedFrame['data'], $frame_offset++, 1));
 			}
 			$reference_counter = 0;
+			$bitsperreference = $parsedFrame['bitsforbytesdeviation'] + $parsedFrame['bitsformsdeviation'];
+			if ($bitsperreference == 0) {
+				// nothing would be consumed per reference - avoid looping forever
+				$this->warning('Invalid MLLT frame at offset '.$parsedFrame['dataoffset'].' (zero bits for bytes deviation and milliseconds deviation)');
+				$deviationbitstream = '';
+			}
 			while (strlen($deviationbitstream) > 0) {
 				$parsedFrame[$reference_counter]['bytedeviation'] = bindec(substr($deviationbitstream, 0, $parsedFrame['bitsforbytesdeviation']));
 				$parsedFrame[$reference_counter]['msdeviation']   = bindec(substr($deviationbitstream, $parsedFrame['bitsforbytesdeviation'], $parsedFrame['bitsformsdeviation']));
