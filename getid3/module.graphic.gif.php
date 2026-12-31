@@ -107,69 +107,68 @@ class getid3_gif extends getid3_handler
 			}
 		}
 
-		// Image Descriptor
-		$info['gif']['animation']['animated'] = false;
-		while (!feof($this->getid3->fp)) {
+		// Image Descriptor and Extension blocks
+		$info['gif']['animation']['animated']   = false;
+		$info['gif']['animation']['num_frames'] = 0;
+		$pending_delay = 0;
+		$total_delay   = 0;
+
+		while (!$this->feof() && ($this->ftell() < $info['avdataend'])) {
 			$NextBlockTest = $this->fread(1);
+			if (($NextBlockTest === false) || ($NextBlockTest === '')) {
+				break;
+			}
 			switch ($NextBlockTest) {
 
-/*
-				case ',': // ',' - Image separator character
-					$ImageDescriptorData = $NextBlockTest.$this->fread(9);
-					$ImageDescriptor = array();
-					$ImageDescriptor['image_left']   = getid3_lib::LittleEndian2Int(substr($ImageDescriptorData, 1, 2));
-					$ImageDescriptor['image_top']    = getid3_lib::LittleEndian2Int(substr($ImageDescriptorData, 3, 2));
-					$ImageDescriptor['image_width']  = getid3_lib::LittleEndian2Int(substr($ImageDescriptorData, 5, 2));
-					$ImageDescriptor['image_height'] = getid3_lib::LittleEndian2Int(substr($ImageDescriptorData, 7, 2));
-					$ImageDescriptor['flags_raw']    = getid3_lib::LittleEndian2Int(substr($ImageDescriptorData, 9, 1));
-					$ImageDescriptor['flags']['use_local_color_map'] = (bool) ($ImageDescriptor['flags_raw'] & 0x80);
-					$ImageDescriptor['flags']['image_interlaced']    = (bool) ($ImageDescriptor['flags_raw'] & 0x40);
-					$info['gif']['image_descriptor'][] = $ImageDescriptor;
-
-					if ($ImageDescriptor['flags']['use_local_color_map']) {
-
-						$this->warning('This version of getID3() cannot parse local color maps for GIFs');
-						return true;
-
+				case ',':
+					// Image Descriptor
+					$ImageDescriptor = $this->readBlockBytes(9);
+					if ($ImageDescriptor === false) {
+						break 2;
 					}
-					$RasterData = array();
-					$RasterData['code_size']        = getid3_lib::LittleEndian2Int($this->fread(1));
-					$RasterData['block_byte_count'] = getid3_lib::LittleEndian2Int($this->fread(1));
-					$info['gif']['raster_data'][count($info['gif']['image_descriptor']) - 1] = $RasterData;
-
-					$CurrentCodeSize = $RasterData['code_size'] + 1;
-					for ($i = 0; $i < pow(2, $RasterData['code_size']); $i++) {
-						$DefaultDataLookupTable[$i] = chr($i);
+					$flags = ord($ImageDescriptor[8]);
+					if (($flags & 0x80) && ($this->readBlockBytes(3 * (1 << (($flags & 0x07) + 1))) === false)) { // Local Color Table
+						break 2;
 					}
-					$DefaultDataLookupTable[pow(2, $RasterData['code_size']) + 0] = ''; // Clear Code
-					$DefaultDataLookupTable[pow(2, $RasterData['code_size']) + 1] = ''; // End Of Image Code
-
-					$NextValue = $this->GetLSBits($CurrentCodeSize);
-					echo 'Clear Code: '.$NextValue.'<BR>';
-
-					$NextValue = $this->GetLSBits($CurrentCodeSize);
-					echo 'First Color: '.$NextValue.'<BR>';
-
-					$Prefix = $NextValue;
-					$i = 0;
-					while ($i++ < 20) {
-						$NextValue = $this->GetLSBits($CurrentCodeSize);
-						echo $NextValue.'<br>';
+					if (($this->readBlockBytes(1) === false) || !$this->skipDataSubBlocks()) { // LZW Minimum Code Size, Image Data
+						break 2;
 					}
-					echo 'escaping<br>';
-					return true;
+					$info['gif']['animation']['num_frames']++;
+					$total_delay  += $pending_delay;
+					$pending_delay = 0;
 					break;
-*/
 
 				case '!':
 					// GIF Extension Block
-					$ExtensionBlockData = $NextBlockTest.$this->fread(2);
+					$ExtensionHeader = $this->readBlockBytes(2);
+					if ($ExtensionHeader === false) {
+						break 2;
+					}
 					$ExtensionBlock = array();
-					$ExtensionBlock['function_code']  = getid3_lib::LittleEndian2Int(substr($ExtensionBlockData, 1, 1));
-					$ExtensionBlock['byte_length']    = getid3_lib::LittleEndian2Int(substr($ExtensionBlockData, 2, 1));
-					$ExtensionBlock['data']           = (($ExtensionBlock['byte_length'] > 0) ? $this->fread($ExtensionBlock['byte_length']) : null);
+					$ExtensionBlock['function_code'] = ord($ExtensionHeader[0]);
+					$ExtensionBlock['byte_length']   = ord($ExtensionHeader[1]);
+					$ExtensionBlock['data']          = null;
+					$LastSubBlockLength              = $ExtensionBlock['byte_length'];
+					if ($ExtensionBlock['byte_length'] > 0) {
+						$ExtensionBlock['data'] = $this->readBlockBytes($ExtensionBlock['byte_length']);
+						if ($ExtensionBlock['data'] === false) {
+							break 2;
+						}
+					}
+
+					if ($ExtensionBlock['function_code'] < 0x80) {
+						// Graphic rendering extension, such as Plain Text: not an image, but it uses up the delay before it
+						$pending_delay = 0;
+					}
 
 					switch ($ExtensionBlock['function_code']) {
+						case 0xF9:
+							// Graphic Control Extension: delay of the next image or text, in 1/100 seconds
+							if ($ExtensionBlock['byte_length'] == 4) {
+								$pending_delay = getid3_lib::LittleEndian2Int(substr($ExtensionBlock['data'], 1, 2));
+							}
+							break;
+
 						case 0xFF:
 							// Application Extension
 							if ($ExtensionBlock['byte_length'] != 11) {
@@ -185,12 +184,19 @@ class getid3_gif extends getid3_handler
 							}
 
 							// Netscape Application Block (NAB)
-							$ExtensionBlock['data'] .= $this->fread(4);
+							$NABoffset = $this->ftell();
+							$NABlength = $this->readBlockBytes(1);
+							$NABdata   = (($NABlength === false) ? false : $this->readBlockBytes(ord($NABlength)));
+							if ($NABdata === false) {
+								break 3;
+							}
+							$LastSubBlockLength = ord($NABlength);
+							$ExtensionBlock['data'] .= $NABlength.$NABdata;
 							if (substr($ExtensionBlock['data'], 11, 2) == "\x03\x01") {
 								$info['gif']['animation']['animated']   = true;
 								$info['gif']['animation']['loop_count'] = getid3_lib::LittleEndian2Int(substr($ExtensionBlock['data'], 13, 2));
 							} else {
-								$this->warning('Expecting 03 01 at offset '.($this->ftell() - 4).', found "'.getid3_lib::PrintHexBytes(substr($ExtensionBlock['data'], 11, 2)).'"');
+								$this->warning('Expecting 03 01 at offset '.$NABoffset.', found "'.getid3_lib::PrintHexBytes(substr($ExtensionBlock['data'], 11, 2)).'"');
 							}
 
 							break;
@@ -199,12 +205,15 @@ class getid3_gif extends getid3_handler
 					if ($this->getid3->option_extra_info) {
 						$info['gif']['extension_blocks'][] = $ExtensionBlock;
 					}
+					if (($LastSubBlockLength > 0) && !$this->skipDataSubBlocks()) {
+						break 2;
+					}
 					break;
 
 				case ';':
 					$info['gif']['terminator_offset'] = $this->ftell() - 1;
 					// GIF Terminator
-					break;
+					break 2;
 
 				default:
 					break;
@@ -213,7 +222,45 @@ class getid3_gif extends getid3_handler
 			}
 		}
 
+		if ($info['gif']['animation']['num_frames'] > 1) {
+			$info['gif']['animation']['animated'] = true;
+			if ($total_delay > 0) {
+				$info['playtime_seconds'] = (float) ($total_delay / 100);
+			}
+		}
+
 		return true;
+	}
+
+	/**
+	 * Read part of a GIF block, with a warning if the data ends before it.
+	 *
+	 * @param int $length
+	 *
+	 * @return string|false
+	 */
+	protected function readBlockBytes($length) {
+		$offset = $this->ftell();
+		$data   = (string) $this->fread(max(0, min($length, $this->getid3->info['avdataend'] - $offset)));
+		if (strlen($data) < $length) {
+			$this->warning('GIF data is truncated, expected '.$length.' bytes at offset '.$offset.', found '.strlen($data));
+			return false;
+		}
+		return $data;
+	}
+
+	/**
+	 * Skip data sub-blocks up to and including the zero-length sub-block that ends them.
+	 *
+	 * @return bool
+	 */
+	protected function skipDataSubBlocks() {
+		$length = $this->readBlockBytes(1);
+		while (($length !== false) && (ord($length) > 0)) {
+			$data   = $this->readBlockBytes(ord($length) + 1); // includes the length of the next sub-block
+			$length = (($data === false) ? false : substr($data, -1));
+		}
+		return ($length !== false);
 	}
 
 	/**
