@@ -631,17 +631,6 @@ class getid3_writetags
 					}
 					break;
 
-				case 'TXXX':
-					foreach ($valuearray as $key => $txxx_data_array) {
-						if (isset($txxx_data_array['description']) && isset($txxx_data_array['data'])) {
-							$tag_data_id3v2['TXXX'][] = $txxx_data_array;
-						} else {
-							$this->errors[] = 'ID3v2 TXXX data is not properly structured';
-							return false;
-						}
-					}
-					break;
-
 				case '':
 					$this->errors[] = 'ID3v2: Skipping "'.$tag_key.'" because cannot match it to a known ID3v2 frame type';
 					// some other data type, don't know how to handle it, ignore it
@@ -650,6 +639,17 @@ class getid3_writetags
 				default:
 					// most other (text) frames can be copied over as-is
 					foreach ($valuearray as $key => $value) {
+						if ($ID3v2_framename == 'TXXX') {
+							if (isset($value['description']) && isset($value['data'])) {
+								$tag_data_id3v2['TXXX'][] = $value;
+								continue;
+							}
+							// The reader returns text as description => value. Encode both below.
+							if (!is_string($key) || !is_string($value)) {
+								$this->errors[] = 'ID3v2 TXXX data is not properly structured';
+								return false;
+							}
+						}
 						if (isset($ID3v2_text_encoding_lookup[$id3v2_majorversion][$this->tag_encoding])) {
 							// source encoding is valid in ID3v2 - use it with no conversion
 							$tag_data_id3v2[$ID3v2_framename][$key]['encodingid'] = $ID3v2_text_encoding_lookup[$id3v2_majorversion][$this->tag_encoding];
@@ -669,6 +669,10 @@ class getid3_writetags
 								}
 								if (!$ID3v2_tag_data_converted && ($this->tag_encoding == 'UTF-8')) {
 									do {
+										// A TXXX description shares the text encoding, even if only the value is ASCII.
+										if (($ID3v2_framename == 'TXXX') && preg_match('/[\x80-\xFF]/', $key)) {
+											break;
+										}
 										// if UTF-8 string does not include any characters above chr(127) then it is identical to ISO-8859-1
 										$value = (string) $value; // prevent warnings/errors if $value is a non-string (e.g. integer,float)
 										for ($i = 0; $i < strlen($value); $i++) {
