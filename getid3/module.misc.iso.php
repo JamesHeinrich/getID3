@@ -246,6 +246,9 @@ class getid3_iso extends getid3_handler
 			return false;
 		}
 
+		// the path table cannot be larger than what is left of the file
+		$PathTableSize = min($PathTableSize, $info['filesize'] - ($PathTableLocation * 2048));
+
 		$info['iso']['path_table']['offset'] = $PathTableLocation * 2048;
 		$this->fseek($info['iso']['path_table']['offset']);
 		$info['iso']['path_table']['raw'] = $this->fread($PathTableSize);
