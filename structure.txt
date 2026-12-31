@@ -503,6 +503,11 @@ array() {
 
 
     ['gif']=>array() {                             // GIF - Graphics Interchange Format
+        ['animation']=>array() {                   //
+            ['animated']=>boolean()                //
+            ['loop_count']=>integer()              //
+            ['num_frames']=>integer()              //
+        }                                          //
         ['global_color_table']=>array() {          //
             [<x>]=>integer()                       //
         }                                          //
