@@ -117,6 +117,10 @@ class getid3_torrent extends getid3_handler
 			// Integers are stored as i<integer>e:
 			//   i90e
 			$value = $this->ReadSequentialDigits($TORRENT, $offset, true);
+			if (!preg_match('#^-?[0-9]+$#', $value)) {
+				$this->error('invalid integer "'.$value.'" at offset '.$offset);
+				return false;
+			}
 			if ($TORRENT[$offset++] == 'e') {
 //echo '<li>int: '.$value.'</li>';
 				return (int) $value;
@@ -139,12 +143,16 @@ class getid3_torrent extends getid3_handler
 				}
 				$thisentry = array();
 				$key = $this->NextEntity($TORRENT, $offset);
-				if ($key == 'info') {
-					$info_dictionary_start = $offset;
-				}
 				if ($key === false) {
 					$this->error('unexpected('.__LINE__.') input at offset '.$offset);
 					return false;
+				}
+				if (!is_string($key)) {
+					$this->error('dictionary key must be a string at offset '.$offset);
+					return false;
+				}
+				if ($key == 'info') {
+					$info_dictionary_start = $offset;
 				}
 				$value = $this->NextEntity($TORRENT, $offset);
 				if ($key == 'info') {
@@ -238,7 +246,7 @@ class getid3_torrent extends getid3_handler
 			}
 			$value .= $char;
 		}
-		if (($value[0] === '0') && ($value !== '0')) {
+		if ((strlen($value) > 0) && ($value[0] === '0') && ($value !== '0')) {
 			$this->warning('illegal zero-padded number "'.$value.'" at offset '.$start_offset);
 		}
 		return $value;
