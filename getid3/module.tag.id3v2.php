@@ -1958,7 +1958,8 @@ class getid3_id3v2 extends getid3_handler
 			$frame_offset += 2;
 			$parsedFrame['bitsperpoint'] = ord(substr($parsedFrame['data'], $frame_offset++, 1));
 			$frame_bytesperpoint = ceil($parsedFrame['bitsperpoint'] / 8);
-			for ($i = 0; $i < $parsedFrame['indexpoints']; $i++) {
+			$frame_indexpoints = ($frame_bytesperpoint ? min($parsedFrame['indexpoints'], (int) floor((strlen($parsedFrame['data']) - $frame_offset) / $frame_bytesperpoint)) : 0); // no more index points than the frame has data for
+			for ($i = 0; $i < $frame_indexpoints; $i++) {
 				$parsedFrame['indexes'][$i] = getid3_lib::BigEndian2Int(substr($parsedFrame['data'], $frame_offset, $frame_bytesperpoint));
 				$frame_offset += $frame_bytesperpoint;
 			}
