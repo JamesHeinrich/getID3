@@ -296,6 +296,9 @@ class getid3_flv extends getid3_handler
 										$info['audio'][$destkey] = getid3_lib::CastAsInt(round($info['flv']['meta']['onMetaData'][$sourcekey] * 1000));
 										break;
 									case 'videodatarate':
+										// stored in kilobits per second, like audiodatarate
+										$info['video'][$destkey] = getid3_lib::CastAsInt(round($info['flv']['meta']['onMetaData'][$sourcekey] * 1000));
+										break;
 									case 'frame_rate':
 									default:
 										$info['video'][$destkey] = $info['flv']['meta']['onMetaData'][$sourcekey];
