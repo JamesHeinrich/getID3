@@ -152,7 +152,7 @@ class getid3_cue extends getid3_handler
 		$comment_data = (isset($explodedline[2]) ? $explodedline[2] : '');
 		if (($comment_REM == 'REM') && $comment_type) {
 			$comment_type  = strtolower($comment_type);
-			$commment_data = trim($comment_data, ' "');
+			$comment_data  = trim($comment_data, ' "');
 			if ($track_on != -1) {
 				$this->cuesheet['tracks'][$track_on]['comments'][$comment_type][] = $comment_data;
 			} else {
