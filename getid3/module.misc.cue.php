@@ -170,11 +170,14 @@ class getid3_cue extends getid3_handler
 	 */
 	public function parseFile($line)
 	{
-		$line =            substr($line, strpos($line, ' ') + 1);
-		$type = strtolower(substr($line, strrpos($line, ' ')));
+		$line = substr($line, strpos($line, ' ') + 1);
+		$type = '';
 
 		//remove type
-		$line = substr($line, 0, strrpos($line, ' ') - 1);
+		if (preg_match('#^(.*\S)\s+([^\s"]+)$#', $line, $matches)) {
+			$line = $matches[1];
+			$type = strtolower($matches[2]);
+		}
 
 		//if quotes around it, remove them.
 		$line = trim($line, '"');
